@@ -1,31 +1,40 @@
 import { describe, expect, it } from "vitest";
-import { buildCatalog, type CatalogRows, findTable, parseMirrorName, quotedName } from "../../src/common/catalog.js";
+import { buildCatalog, type CatalogRows, findTable, quotedName } from "../../src/common/catalog.js";
 import { likePatternToRegex } from "../../src/tools/metadata/search-objects.js";
 
-// rows as the quick_start OtterStax answers them, plus a local database and the kafka bookkeeping tables
+// rows as the quick_start OtterStax answers them: two connections (MySQL `sales`
+// in database `def`, PostgreSQL `pgshop`), the local database with a schema of
+// OIDs below 16384, the engine's `main` and OtterStax's `federation`
 const rows: CatalogRows = {
+  databases: [
+    { oid: 1, datname: "main", datconnection: "" },
+    { oid: 16384, datname: "federation", datconnection: "" },
+    { oid: 16446, datname: "local", datconnection: "" },
+    { oid: 16519, datname: "def", datconnection: "sales" },
+    { oid: 16529, datname: "shop", datconnection: "pgshop" },
+  ],
   namespaces: [
-    { oid: 1, nspname: "pg_catalog" },
-    { oid: 2, nspname: "public" },
-    { oid: 3, nspname: "information_schema" },
-    { oid: 16384, nspname: "sales" },
-    { oid: 16393, nspname: "pgshop" },
-    { oid: 16437, nspname: "qs" },
-    { oid: 16500, nspname: "kafka" },
+    { oid: 11, nspname: "pg_catalog", nspdatabase: 1 },
+    { oid: 2200, nspname: "public", nspdatabase: 1 },
+    { oid: 16385, nspname: "public", nspdatabase: 16384 },
+    { oid: 16556, nspname: "kafka", nspdatabase: 16384 },
+    { oid: 100, nspname: "public", nspdatabase: 16446 },
+    { oid: 16448, nspname: "information_schema", nspdatabase: 16446 },
+    { oid: 16557, nspname: "kafka", nspdatabase: 16446 },
+    { oid: 16520, nspname: "ops", nspdatabase: 16519 },
+    { oid: 16530, nspname: "shop", nspdatabase: 16529 },
   ],
   classes: [
-    { oid: 10, relname: "pg_namespace", relnamespace: 1, relkind: "r" },
-    { oid: 16385, relname: "__otterstax_tables", relnamespace: 16384, relkind: "r" },
-    { oid: 16387, relname: "ops::orders", relnamespace: 16384, relkind: "r" },
-    { oid: 16394, relname: "__otterstax_tables", relnamespace: 16393, relkind: "r" },
-    { oid: 16396, relname: "shop:shop:customers", relnamespace: 16393, relkind: "r" },
-    { oid: 16438, relname: "regions", relnamespace: 16437, relkind: "r" },
-    { oid: 16442, relname: "regions_name", relnamespace: 16437, relkind: "i" },
-    { oid: 16450, relname: "loose", relnamespace: 0, relkind: "r" },
-    { oid: 16501, relname: "__sources", relnamespace: 16500, relkind: "r" },
-    { oid: 16502, relname: "orders__offsets", relnamespace: 16500, relkind: "r" },
-    { oid: 16503, relname: "orders", relnamespace: 16500, relkind: "r" },
-    { oid: 16504, relname: "orders_paid", relnamespace: 16500, relkind: "v" },
+    { oid: 10, relname: "pg_namespace", relnamespace: 11, relkind: "r" },
+    { oid: 16390, relname: "remote_names", relnamespace: 16385, relkind: "r" },
+    { oid: 16560, relname: "__sources", relnamespace: 16556, relkind: "r" },
+    { oid: 16449, relname: "columns", relnamespace: 16448, relkind: "v" },
+    { oid: 16387, relname: "orders", relnamespace: 16520, relkind: "r" },
+    { oid: 16396, relname: "customers", relnamespace: 16530, relkind: "r" },
+    { oid: 16438, relname: "regions", relnamespace: 100, relkind: "r" },
+    { oid: 16442, relname: "regions_name", relnamespace: 100, relkind: "i" },
+    { oid: 16503, relname: "orders", relnamespace: 16557, relkind: "r" },
+    { oid: 16504, relname: "orders_paid", relnamespace: 16557, relkind: "v" },
   ],
   attributes: [
     { attoid: 1, attrelid: 16387, attname: "status", atttypid: 33, attnum: 2, attnotnull: false, attisdropped: false, atttypspec: "" },
@@ -48,23 +57,20 @@ const rows: CatalogRows = {
 const catalog = buildCatalog(rows);
 
 describe("buildCatalog", () => {
-  it("marks namespaces holding the manifest as connections and adds default", () => {
+  it("lists the connections and local, not main or federation", () => {
     expect(catalog.databases).toEqual([
-      { name: "default", kind: "local" },
-      { name: "kafka", kind: "local" },
+      { name: "local", kind: "local" },
       { name: "pgshop", kind: "connection" },
-      { name: "qs", kind: "local" },
       { name: "sales", kind: "connection" },
     ]);
   });
 
-  it("names tables the way SQL resolves them and hides bookkeeping rows", () => {
+  it("names tables <first part>.<namespace>.<table> and hides system schemas", () => {
     expect(catalog.tables.map((t) => [t.name, t.type])).toEqual([
-      ["kafka.orders", "table"],
-      ["kafka.orders_paid", "view"],
-      ["loose", "table"],
-      ["pgshop.shop.shop.customers", "table"],
-      ["qs.regions", "table"],
+      ["local.kafka.orders", "table"],
+      ["local.kafka.orders_paid", "view"],
+      ["local.public.regions", "table"],
+      ["pgshop.shop.customers", "table"],
       ["sales.ops.orders", "table"],
     ]);
   });
@@ -78,24 +84,15 @@ describe("buildCatalog", () => {
   });
 
   it("resolves index keys (attoids) to column names", () => {
-    expect(catalog.indexes(findTable(catalog, "qs.regions"))).toEqual([{ name: "regions_name", columns: ["name"] }]);
+    expect(catalog.indexes(findTable(catalog, "local.public.regions"))).toEqual([{ name: "regions_name", columns: ["name"] }]);
   });
 
   it("quotes every part of a table name", () => {
-    expect(quotedName(findTable(catalog, "pgshop.shop.shop.customers"))).toBe('"pgshop"."shop"."shop"."customers"');
-    expect(quotedName(findTable(catalog, "loose"))).toBe('"loose"');
+    expect(quotedName(findTable(catalog, "pgshop.shop.customers"))).toBe('"pgshop"."shop"."customers"');
   });
 
   it("refuses an unknown table", () => {
     expect(() => findTable(catalog, "sales.ops.nope")).toThrow(/not found/);
-  });
-});
-
-describe("parseMirrorName", () => {
-  it("splits <db>:<schema>:<table>", () => {
-    expect(parseMirrorName("ops::orders")).toEqual({ db: "ops", schema: "", table: "orders" });
-    expect(parseMirrorName("shop:shop:customers")).toEqual({ db: "shop", schema: "shop", table: "customers" });
-    expect(parseMirrorName("plain")).toBeNull();
   });
 });
 

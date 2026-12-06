@@ -25,7 +25,7 @@
       "type": "string",
       "title": "OtterStax URL",
       "description": "PostgreSQL-wire address of the OtterStax server",
-      "default": "postgresql://localhost:8817",
+      "default": "postgresql://localhost:8817/local",
       "required": false
     }
   },

@@ -8,9 +8,9 @@ The server runs locally over stdio and talks to OtterStax over its PostgreSQL wi
 
 | Variable | Default | |
 |---|---|---|
-| `OTTERSTAX_URL` | `postgresql://localhost:8817` | PostgreSQL-wire address of the OtterStax server |
+| `OTTERSTAX_URL` | `postgresql://localhost:8817/local` | PostgreSQL-wire address of the OtterStax server |
 
-OtterStax does not check credentials, so the URL needs only host and port. The server runs any SQL you send it: point it only at an OtterStax you are allowed to change.
+OtterStax does not check credentials, so the URL needs only host, port and database. The database is where short names resolve; `local` reaches every connection by its full name, and a URL without one is refused. The server runs any SQL you send it: point it only at an OtterStax you are allowed to change.
 
 ## Install
 
@@ -28,7 +28,7 @@ Or add it to `claude_desktop_config.json`:
     "otterstax": {
       "command": "npx",
       "args": ["-y", "@otterstax/mcp"],
-      "env": { "OTTERSTAX_URL": "postgresql://localhost:8817" }
+      "env": { "OTTERSTAX_URL": "postgresql://localhost:8817/local" }
     }
   }
 }
@@ -37,13 +37,13 @@ Or add it to `claude_desktop_config.json`:
 ### Claude Code
 
 ```bash
-claude mcp add otterstax -e OTTERSTAX_URL=postgresql://localhost:8817 -- npx -y @otterstax/mcp
+claude mcp add otterstax -e OTTERSTAX_URL=postgresql://localhost:8817/local -- npx -y @otterstax/mcp
 ```
 
 ### Codex
 
 ```bash
-codex mcp add otterstax --env OTTERSTAX_URL=postgresql://localhost:8817 -- npx -y @otterstax/mcp
+codex mcp add otterstax --env OTTERSTAX_URL=postgresql://localhost:8817/local -- npx -y @otterstax/mcp
 ```
 
 or in `~/.codex/config.toml`:
@@ -55,7 +55,7 @@ args = ["-y", "@otterstax/mcp"]
 tool_timeout_sec = 600   # Codex stops a tool after 60 s by default; federated queries can take longer
 
 [mcp_servers.otterstax.env]
-OTTERSTAX_URL = "postgresql://localhost:8817"
+OTTERSTAX_URL = "postgresql://localhost:8817/local"
 ```
 
 ### opencode
@@ -69,7 +69,7 @@ In `opencode.json`:
     "otterstax": {
       "type": "local",
       "command": ["npx", "-y", "@otterstax/mcp"],
-      "environment": { "OTTERSTAX_URL": "postgresql://localhost:8817" }
+      "environment": { "OTTERSTAX_URL": "postgresql://localhost:8817/local" }
     }
   }
 }

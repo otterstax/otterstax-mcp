@@ -6,7 +6,7 @@ import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-const url = process.env.OTTERSTAX_URL ?? "postgresql://localhost:8817";
+const url = process.env.OTTERSTAX_URL ?? "postgresql://localhost:8817/local";
 let client: Client;
 
 async function call(name: string, args: Record<string, unknown> = {}) {
@@ -55,8 +55,8 @@ describe("metadata", () => {
     }
   });
 
-  it("list_schemas gives <db>.<schema> for PostgreSQL and <db> for MySQL", async () => {
-    expect((await ok("list_schemas", { database: "pgshop" })).schemas).toEqual(["shop.shop"]);
+  it("list_schemas gives the backend's schema for PostgreSQL and its database for MySQL", async () => {
+    expect((await ok("list_schemas", { database: "pgshop" })).schemas).toEqual(["shop"]);
     expect((await ok("list_schemas", { database: "sales" })).schemas).toEqual(["ops"]);
   });
 
@@ -64,7 +64,7 @@ describe("metadata", () => {
     const { tables } = await ok("list_tables");
     const names = tables.map((t: { name: string }) => t.name);
     expect(names).toEqual(
-      expect.arrayContaining(["sales.ops.orders", "pgshop.shop.shop.customers", "pgcat.catalog.catalog.products", "web.analytics.pageviews"]),
+      expect.arrayContaining(["sales.ops.orders", "pgshop.shop.customers", "pgcat.catalog.products", "web.analytics.pageviews"]),
     );
     for (const name of names) {
       await ok("execute_sql", { sql: `SELECT * FROM ${name} LIMIT 1` });
@@ -87,7 +87,7 @@ describe("metadata", () => {
 });
 
 describe("profiling", () => {
-  it.each(["sales.ops.orders", "pgshop.shop.shop.customers", "pgcat.catalog.catalog.products", "web.analytics.pageviews"])(
+  it.each(["sales.ops.orders", "pgshop.shop.customers", "pgcat.catalog.products", "web.analytics.pageviews"])(
     "table_stats profiles %s",
     async (table) => {
       const stats = await ok("table_stats", { table });
@@ -117,22 +117,20 @@ describe("query", () => {
   });
 
   it("runs DDL and DML and reports affected rows", async () => {
-    await ok("execute_sql", { sql: "CREATE DATABASE mcp_it" });
+    await ok("execute_sql", { sql: "CREATE TABLE local.public.mcp_it_t (id bigint, label string)" });
     try {
-      await ok("execute_sql", { sql: "CREATE TABLE mcp_it.t (id bigint, label string)" });
-      expect((await ok("execute_sql", { sql: "INSERT INTO mcp_it.t (id, label) VALUES (1, 'a'), (2, 'b'), (3, 'c')" })).row_count).toBe(3);
-      expect((await ok("execute_sql", { sql: "UPDATE mcp_it.t SET label = 'z' WHERE id <= 2" })).row_count).toBe(2);
-      expect((await ok("list_tables", { database: "mcp_it" })).tables).toEqual([{ name: "mcp_it.t", type: "table" }]);
+      expect((await ok("execute_sql", { sql: "INSERT INTO local.public.mcp_it_t (id, label) VALUES (1, 'a'), (2, 'b'), (3, 'c')" })).row_count).toBe(3);
+      expect((await ok("execute_sql", { sql: "UPDATE local.public.mcp_it_t SET label = 'z' WHERE id <= 2" })).row_count).toBe(2);
+      expect((await ok("list_tables", { database: "local", schema: "public" })).tables).toContainEqual({ name: "local.public.mcp_it_t", type: "table" });
     } finally {
-      await call("execute_sql", { sql: "DROP TABLE mcp_it.t" });
-      await call("execute_sql", { sql: "DROP DATABASE mcp_it" });
+      await call("execute_sql", { sql: "DROP TABLE local.public.mcp_it_t" });
     }
   });
 
   it("returns SQL errors as isError with {error, code}", async () => {
     const r = await call("execute_sql", { sql: "SELECT * FROM nosuch.ops.orders" });
     expect(r.isError).toBe(true);
-    expect(r.body).toEqual({ error: expect.any(String), code: "42601" });
+    expect(r.body).toEqual({ error: expect.any(String), code: "42P01" });
   });
 
   it("explain_query sends EXPLAIN and returns the server's answer", async () => {
