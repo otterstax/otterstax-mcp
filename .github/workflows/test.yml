@@ -1,0 +1,54 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions: {}
+
+env:
+  # the server the tests run against; the quick start of the same release
+  OTTERSTAX_IMAGE: ghcr.io/otterstax/otterstax:0.3.0
+  OTTERSTAX_REF: v0.3.0
+
+jobs:
+  test:
+    permissions:
+      contents: read
+    name: Run on Ubuntu
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone the code
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Clone the OtterStax quick start
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          repository: otterstax/otterstax
+          ref: ${{ env.OTTERSTAX_REF }}
+          path: otterstax
+          sparse-checkout: examples/quick_start
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+      - name: Start the quick start
+        working-directory: otterstax/examples/quick_start
+        run: docker compose up -d --wait --wait-timeout 600
+
+      - run: npm run test:integration
+
+      - name: Server log on failure
+        if: failure()
+        working-directory: otterstax/examples/quick_start
+        run: docker compose logs qs-otterstax

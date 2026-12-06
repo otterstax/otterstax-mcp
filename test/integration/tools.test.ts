@@ -23,7 +23,7 @@ async function ok(name: string, args: Record<string, unknown> = {}) {
 
 beforeAll(async () => {
   client = new Client({ name: "integration-test", version: "0" });
-  await client.connect(new StdioClientTransport({ command: "node", args: ["dist/index.js"], env: { OTTERSTAX_URL: url } }));
+  await client.connect(new StdioClientTransport({ command: "node", args: ["dist/index.js"], env: { OTTERSTAX_URL: url, TZ: "Asia/Tokyo" } })); // not UTC: dates must not shift
 });
 
 afterAll(async () => {
@@ -124,6 +124,22 @@ describe("query", () => {
       expect((await ok("list_tables", { database: "local", schema: "public" })).tables).toContainEqual({ name: "local.public.mcp_it_t", type: "table" });
     } finally {
       await call("execute_sql", { sql: "DROP TABLE local.public.mcp_it_t" });
+    }
+  });
+
+  it("returns date/time values as the server writes them", async () => {
+    await ok("execute_sql", { sql: "CREATE TABLE local.public.mcp_it_dt (d date, ts timestamp, tz timestamptz, tm time, iv interval)" });
+    try {
+      await ok("execute_sql", {
+        sql: "INSERT INTO local.public.mcp_it_dt VALUES ('2026-06-01', '2026-06-01 10:00:00', '2026-06-01 10:00:00+00', '10:00:00', INTERVAL '1 day')",
+      });
+      expect((await ok("execute_sql", { sql: "SELECT * FROM local.public.mcp_it_dt" })).rows).toEqual([
+        ["2026-06-01", "2026-06-01 10:00:00", "2026-06-01 10:00:00+00", "10:00:00", "1 day"],
+      ]);
+      const r = await ok("execute_sql", { sql: "SELECT event_ts FROM web.analytics.pageviews WHERE event_ts >= '2000-01-01' LIMIT 1" });
+      expect(r.rows[0][0]).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\+00$/);
+    } finally {
+      await call("execute_sql", { sql: "DROP TABLE local.public.mcp_it_dt" });
     }
   });
 
