@@ -9,8 +9,8 @@ export function registerListSchemas(server: McpServer, db: Db): void {
     "list_schemas",
     {
       description:
-        "List the schemas inside a database: '<db>' for a MySQL/ClickHouse connection, '<db>.<schema>' for a " +
-        "PostgreSQL one. A local database has none.",
+        "List the namespaces inside a database: the backend's databases for a MySQL/ClickHouse connection, its " +
+        "schemas for a PostgreSQL one, the schemas of 'local'. A table is named <database>.<namespace>.<table>.",
       inputSchema: z.object({ database: z.string().describe("Database name from list_databases") }),
     },
     ({ database }) =>

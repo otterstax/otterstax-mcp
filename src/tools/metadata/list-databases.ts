@@ -9,7 +9,7 @@ export function registerListDatabases(server: McpServer, db: Db): void {
     {
       description:
         "List OtterStax databases. kind 'connection' is a registered backend (MySQL/PostgreSQL/ClickHouse) " +
-        "whose tables are named <alias>.<db>.<table> or <alias>.<db>.<schema>.<table>; kind 'local' is an engine database.",
+        "whose tables are named <alias>.<namespace>.<table>; kind 'local' is the engine's own database, local.<schema>.<table>.",
     },
     () => run(async () => json({ databases: (await loadCatalog(db)).databases })),
   );
